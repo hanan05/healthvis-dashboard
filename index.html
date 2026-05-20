@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>HealthVis — Health Data Exploration Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css"/>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- D3.js -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body class="dark-mode">
+
+<!-- LOADING SCREEN -->
+<div id="loader">
+  <div class="loader-inner">
+    <div class="loader-pulse"></div>
+    <div class="loader-text">HEALTHVIS</div>
+    <div class="loader-sub">Initializing health analytics engine…</div>
+    <div class="loader-bar"><div class="loader-fill" id="loaderFill"></div></div>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <span class="brand-icon">⚕</span>
+    <span class="brand-name">HealthVis</span>
+  </div>
+  <nav class="sidebar-nav">
+    <a class="nav-item active" data-section="overview" onclick="navigateTo('overview',this)">
+      <span class="nav-icon">◈</span><span>Overview</span>
+    </a>
+    <a class="nav-item" data-section="demographics" onclick="navigateTo('demographics',this)">
+      <span class="nav-icon">◉</span><span>Demographics</span>
+    </a>
+    <a class="nav-item" data-section="trends" onclick="navigateTo('trends',this)">
+      <span class="nav-icon">◌</span><span>Trends</span>
+    </a>
+    <a class="nav-item" data-section="severity" onclick="navigateTo('severity',this)">
+      <span class="nav-icon">◍</span><span>Severity</span>
+    </a>
+    <a class="nav-item" data-section="explorer" onclick="navigateTo('explorer',this)">
+      <span class="nav-icon">◎</span><span>Explorer</span>
+    </a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="sidebar-info">250 patients · 10 diseases</div>
+  </div>
+</aside>
+
+<!-- MAIN CONTENT -->
+<div class="main-wrapper">
+
+  <!-- TOP NAVBAR -->
+  <header class="topbar">
+    <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+    <div class="topbar-title" id="pageTitle">Overview Dashboard</div>
+    <div class="topbar-controls">
+      <!-- Search -->
+      <div class="search-box">
+        <span class="search-icon">⌕</span>
+        <input type="text" id="searchInput" placeholder="Search diseases, regions…" oninput="handleSearch(this.value)"/>
+      </div>
+      <!-- Date range -->
+      <select id="yearFilter" onchange="applyFilters()" class="ctrl-select">
+        <option value="all">All Years</option>
+        <option value="2022">2022</option>
+        <option value="2023">2023</option>
+        <option value="2024">2024</option>
+      </select>
+      <!-- Theme toggle -->
+      <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle dark/light mode">◑</button>
+      <!-- Export -->
+      <button class="export-btn" onclick="exportCharts()" title="Export charts">↓ Export</button>
+    </div>
+  </header>
+
+  <!-- FILTER PANEL -->
+  <div class="filter-panel" id="filterPanel">
+    <div class="filter-group">
+      <label>Disease</label>
+      <select id="diseaseFilter" onchange="applyFilters()" class="ctrl-select">
+        <option value="all">All Diseases</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Region</label>
+      <select id="regionFilter" onchange="applyFilters()" class="ctrl-select">
+        <option value="all">All Regions</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Gender</label>
+      <select id="genderFilter" onchange="applyFilters()" class="ctrl-select">
+        <option value="all">All Genders</option>
+        <option value="Male">Male</option>
+        <option value="Female">Female</option>
+        <option value="Other">Other</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Severity</label>
+      <select id="severityFilter" onchange="applyFilters()" class="ctrl-select">
+        <option value="all">All Severity</option>
+        <option value="Mild">Mild</option>
+        <option value="Moderate">Moderate</option>
+        <option value="Severe">Severe</option>
+        <option value="Critical">Critical</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Age Range</label>
+      <div class="range-group">
+        <input type="range" id="ageMin" min="0" max="100" value="0" oninput="updateAgeLabel();applyFilters()" class="range-input"/>
+        <input type="range" id="ageMax" min="0" max="100" value="100" oninput="updateAgeLabel();applyFilters()" class="range-input"/>
+        <span id="ageLabel" class="range-label">0 – 100</span>
+      </div>
+    </div>
+    <button class="reset-btn" onclick="resetFilters()">↺ Reset</button>
+  </div>
+
+  <!-- SECTIONS -->
+  <main class="content-area">
+
+    <!-- ===== OVERVIEW SECTION ===== -->
+    <section class="section active" id="section-overview">
+      <!-- KPI CARDS -->
+      <div class="kpi-grid" id="kpiGrid">
+        <div class="kpi-card" id="kpi-total">
+          <div class="kpi-label">Total Patients</div>
+          <div class="kpi-value" id="kpi-total-val">—</div>
+          <div class="kpi-delta" id="kpi-total-sub"></div>
+        </div>
+        <div class="kpi-card critical" id="kpi-critical">
+          <div class="kpi-label">Critical Cases</div>
+          <div class="kpi-value" id="kpi-critical-val">—</div>
+          <div class="kpi-delta" id="kpi-critical-sub"></div>
+        </div>
+        <div class="kpi-card success" id="kpi-recovery">
+          <div class="kpi-label">Recovery Rate</div>
+          <div class="kpi-value" id="kpi-recovery-val">—</div>
+          <div class="kpi-delta" id="kpi-recovery-sub"></div>
+        </div>
+        <div class="kpi-card warn" id="kpi-mortality">
+          <div class="kpi-label">Mortality Rate</div>
+          <div class="kpi-value" id="kpi-mortality-val">—</div>
+          <div class="kpi-delta" id="kpi-mortality-sub"></div>
+        </div>
+        <div class="kpi-card" id="kpi-age">
+          <div class="kpi-label">Average Age</div>
+          <div class="kpi-value" id="kpi-age-val">—</div>
+          <div class="kpi-delta" id="kpi-age-sub"></div>
+        </div>
+        <div class="kpi-card accent" id="kpi-region">
+          <div class="kpi-label">Most Affected Region</div>
+          <div class="kpi-value small" id="kpi-region-val">—</div>
+          <div class="kpi-delta" id="kpi-region-sub"></div>
+        </div>
+      </div>
+
+      <!-- CHARTS ROW 1 -->
+      <div class="charts-row">
+        <div class="chart-card wide">
+          <div class="chart-header">
+            <h3>Hospital Admissions Over Time</h3>
+            <div class="chart-actions">
+              <button class="line-toggle active" data-metric="total_admissions" onclick="toggleLineMetric(this)">Admissions</button>
+              <button class="line-toggle" data-metric="recoveries" onclick="toggleLineMetric(this)">Recoveries</button>
+              <button class="line-toggle" data-metric="deaths" onclick="toggleLineMetric(this)">Deaths</button>
+            </div>
+          </div>
+          <canvas id="lineChart"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Disease Distribution</h3></div>
+          <canvas id="pieChart"></canvas>
+        </div>
+      </div>
+
+      <!-- CHARTS ROW 2 -->
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3>Population Health Trends (Area)</h3></div>
+          <canvas id="areaChart"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Severity by Region (Coxcomb)</h3></div>
+          <div id="coxcombChart" class="d3-container"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== DEMOGRAPHICS SECTION ===== -->
+    <section class="section" id="section-demographics">
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3>Gender Distribution</h3></div>
+          <canvas id="genderPieChart"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Age Group Distribution</h3></div>
+          <canvas id="ageBarChart"></canvas>
+        </div>
+      </div>
+      <div class="charts-row">
+        <div class="chart-card wide">
+          <div class="chart-header"><h3>Disease by Gender (Grouped Bar)</h3></div>
+          <canvas id="genderDiseaseBar"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Regional Patient Count</h3></div>
+          <canvas id="regionDoughnut"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== TRENDS SECTION ===== -->
+    <section class="section" id="section-trends">
+      <div class="charts-row">
+        <div class="chart-card full-width">
+          <div class="chart-header">
+            <h3>Multi-Disease Trend Over Time</h3>
+            <div class="chart-actions">
+              <button class="line-toggle active" data-ts="covid_cases" onclick="toggleTsLine(this)">COVID-19</button>
+              <button class="line-toggle active" data-ts="heart_admissions" onclick="toggleTsLine(this)">Heart</button>
+              <button class="line-toggle active" data-ts="diabetes_cases" onclick="toggleTsLine(this)">Diabetes</button>
+              <button class="line-toggle" data-ts="pneumonia_cases" onclick="toggleTsLine(this)">Pneumonia</button>
+            </div>
+          </div>
+          <canvas id="multiLineChart"></canvas>
+        </div>
+      </div>
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3>Recovery vs Mortality (Stacked Area)</h3></div>
+          <canvas id="stackedAreaChart"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Avg Blood Pressure Trend</h3></div>
+          <canvas id="bpChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SEVERITY SECTION ===== -->
+    <section class="section" id="section-severity">
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3>Severity Distribution (Coxcomb / Polar Area)</h3></div>
+          <div id="coxcombLarge" class="d3-container tall"></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Severity by Disease</h3></div>
+          <canvas id="severityStackedBar"></canvas>
+        </div>
+      </div>
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3>Mortality Risk Distribution</h3></div>
+          <canvas id="riskHistogram"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Blood Pressure vs Heart Rate (Scatter)</h3></div>
+          <canvas id="scatterChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== EXPLORER SECTION ===== -->
+    <section class="section" id="section-explorer">
+      <div class="explorer-header">
+        <h2>Patient Data Explorer</h2>
+        <div class="explorer-stats" id="explorerStats">Showing all 250 records</div>
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table" id="dataTable">
+          <thead>
+            <tr>
+              <th onclick="sortTable('patient_id')">ID ⇅</th>
+              <th onclick="sortTable('age')">Age ⇅</th>
+              <th onclick="sortTable('gender')">Gender ⇅</th>
+              <th onclick="sortTable('disease')">Disease ⇅</th>
+              <th onclick="sortTable('severity')">Severity ⇅</th>
+              <th onclick="sortTable('region')">Region ⇅</th>
+              <th onclick="sortTable('heart_rate')">HR ⇅</th>
+              <th onclick="sortTable('blood_pressure_systolic')">BP ⇅</th>
+              <th onclick="sortTable('recovery_status')">Status ⇅</th>
+              <th onclick="sortTable('admission_date')">Admitted ⇅</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="pagination"></div>
+    </section>
+
+  </main>
+
+  <!-- ENCODING LEGEND -->
+  <div class="encoding-legend" id="encodingLegend">
+    <div class="legend-title">Visual Encoding Guide</div>
+    <div class="legend-items">
+      <div class="legend-item"><span class="dot critical"></span>Critical</div>
+      <div class="legend-item"><span class="dot severe"></span>Severe</div>
+      <div class="legend-item"><span class="dot moderate"></span>Moderate</div>
+      <div class="legend-item"><span class="dot stable"></span>Stable / Mild</div>
+    </div>
+    <div class="legend-note">Size ∝ Population · Opacity ∝ Risk</div>
+  </div>
+
+</div><!-- end main-wrapper -->
+
+<!-- TOOLTIP -->
+<div class="custom-tooltip" id="customTooltip"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
